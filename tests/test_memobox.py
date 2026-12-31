@@ -1147,6 +1147,34 @@ def test_cli_write_supersedes_existing_memories_and_exposes_freshness(
     assert "context" not in replacement_index.to_dict()
 
 
+def test_add_mail_preserves_existing_refs_and_adds_only_missing_supersession_backlinks(
+    tmp_path: Path,
+) -> None:
+    store = JsonMemoBoxStore(tmp_path / "memobox")
+    store.add_mail(make_mail(1))
+    store.add_mail(make_mail(2))
+
+    store.add_mail(
+        make_mail(
+            3,
+            source_refs=[
+                SourceRef(kind="memobox", ref="task-1", note="Original decision"),
+                SourceRef(kind="file", ref="task-2"),
+            ],
+            supersedes=["task-1", "task-1", "task-2"],
+        )
+    )
+
+    replacement = store.open_mail("task-3")
+    assert replacement.source_refs == [
+        SourceRef(kind="memobox", ref="task-1", note="Original decision"),
+        SourceRef(kind="file", ref="task-2"),
+        SourceRef(kind="memobox", ref="task-2", note="superseded memory"),
+    ]
+    assert store.open_mail("task-1").status == "stale"
+    assert store.open_mail("task-2").status == "stale"
+
+
 def test_supersedes_rejects_missing_and_self_references_without_partial_write(
     tmp_path: Path,
 ) -> None:
